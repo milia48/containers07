@@ -1,4 +1,8 @@
-version: '3.9'
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   frontend:
@@ -9,26 +13,57 @@ services:
     ports:
       - "80:80"
     networks:
-      - internal
+      - backend
+      - frontend
+    depends_on:
+      - backend
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
   backend:
     image: php:8.4.27-fpm
     volumes:
       - ./mounts/site:/var/www/html
     networks:
-      - internal
+      - backend
     env_file:
       - mysql.env
+    depends_on:
+      database:
+        condition: service_healthy
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
   database:
     image: mysql:8.0
     env_file:
       - mysql.env
     networks:
-      - internal
+      - backend
     volumes:
       - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
 networks:
-  internal: {}
+  frontend: {}
+  backend: {}
 
 volumes:
   db_data: {}
